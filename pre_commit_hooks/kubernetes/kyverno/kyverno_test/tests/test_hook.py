@@ -247,6 +247,23 @@ def test_find_targets_on_combined_deletion(temp_git_dir, hook):
         assert hook._find_targets() == set()
 
 
+def test_find_targets_on_renamed_test_directory(temp_git_dir, hook):
+    """Tests that a test directory that is gone after a rename is not a target."""
+    with temp_git_dir.as_cwd():
+        _create_files(
+            temp_git_dir,
+            commited=[
+                "config/tests/enforce-limits/kyverno-test.yaml",
+                # one file more than the new directory has: git reports it as deleted, not renamed
+                "config/tests/enforce-limits/resource.yaml"
+            ],
+            staged=["config/tests/enforce-all-limits/kyverno-test.yaml"]
+        )
+        temp_git_dir.join("config", "tests", "enforce-limits").remove(rec=1)
+        util.git_add()
+        assert hook._find_targets() == {"enforce-all-limits"}
+
+
 def test_validator_policy_file(temp_git_dir, validator):
     """Tests validator on a non-file policy."""
     _prepare_assets(temp_git_dir, "policy-not-a-file")
@@ -311,6 +328,22 @@ def test_validator_manifest_wrong_reference(temp_git_dir, validator):
         validator.validate()
     assert "config/tests/add-emptydir-sizelimit/kyverno-test.yaml references a wrong policy: " \
         "expected add-emptydir-sizelimit.yaml, got emptydir-sizelimit.yaml" in str(e)
+
+
+def test_validator_policy_api_version_without_version(temp_git_dir, validator):
+    """Tests validator on a policy whose apiVersion has no version segment."""
+    _prepare_assets(temp_git_dir, "policy-missing-api-version-segment")
+    with temp_git_dir.as_cwd(), pytest.raises(ValidationError) as e:
+        validator.validate()
+    assert "config/policies/add-emptydir-sizelimit.yaml has invalid apiVersion: " \
+        "policies.kyverno.io" in str(e)
+
+
+def test_validator_mutating_policy(temp_git_dir, validator):
+    """Tests validator on a MutatingPolicy."""
+    _prepare_assets(temp_git_dir, "mutating-policy")
+    with temp_git_dir.as_cwd():
+        validator.validate()
 
 
 def test_run_on_correct_policy(temp_git_dir, hook):

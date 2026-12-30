@@ -69,9 +69,10 @@ class Hook:
 
         The corresponding test is selected if:
         - any policy or test-related file is added or modified;
-        - test-related file is deleted.
+        - test-related file is deleted, but its test directory still exists.
 
-        If a policy is deleted, the tests run for it is canceled.
+        If a policy is deleted, the tests run for it is canceled. A test directory
+        that is gone (removed or renamed) has nothing to run.
 
         Returns:
             A set of policy or test directory names to run tests for.
@@ -80,8 +81,12 @@ class Hook:
         deletions = get_deleted_files()
         changed_policies = set(map(self._get_policy_name, changes))
         deleted_policies = set(map(self._get_policy_name, deletions))
-        tests = set(map(self._get_test_directory_name, changes | deletions))
-        return (changed_policies | tests) - deleted_policies - {None}
+        changed_tests = set(map(self._get_test_directory_name, changes))
+        deleted_tests = {
+            name for name in map(self._get_test_directory_name, deletions)
+            if name and Path(self.context.tests_directory, name).is_dir()
+        }
+        return (changed_policies | changed_tests | deleted_tests) - deleted_policies - {None}
 
     def _kyverno_test(self, path: Path) -> None:
         """Runs `kyverno test` on a given test directory.
